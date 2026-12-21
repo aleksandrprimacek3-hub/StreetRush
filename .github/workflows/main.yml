@@ -1,0 +1,556 @@
+name: StreetRush APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Create StreetRush
+        run: |
+          mkdir -p app/src/main/java/game/streetrush
+          mkdir -p app/src/main/assets
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'StreetRush'
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.8.2' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'game.streetrush'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'game.streetrush'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application
+                android:label="Street Rush"
+                android:allowBackup="true"
+                android:hardwareAccelerated="true"
+                android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+              <activity
+                  android:name=".MainActivity"
+                  android:screenOrientation="portrait"
+                  android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/game/streetrush/MainActivity.java <<'EOF'
+          package game.streetrush;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.view.View;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setAllowContentAccess(false);
+                  s.setAllowFileAccessFromFileURLs(false);
+                  s.setAllowUniversalAccessFromFileURLs(false);
+                  web.setBackgroundColor(0xff080b18);
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean focus) {
+                  super.onWindowFocusChanged(focus);
+                  if (focus) {
+                      getWindow().getDecorView().setSystemUiVisibility(5894);
+                  }
+              }
+
+              @Override
+              protected void onPause() {
+                  web.evaluateJavascript("window.pauseGame && pauseGame()", null);
+                  web.onPause();
+                  super.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (web != null) web.onResume();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="ru">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+          <style>
+          *{box-sizing:border-box;touch-action:none;
+          user-select:none;-webkit-tap-highlight-color:transparent}
+          body{margin:0;background:#080b18;color:white;
+          font-family:Arial,sans-serif;overflow:hidden}
+          canvas{position:absolute;inset:0;width:100%;height:100%}
+          .panel{position:absolute;inset:0;display:flex;
+          flex-direction:column;align-items:center;justify-content:center;
+          gap:12px;background:linear-gradient(#060818bb,#080b18f5)}
+          h1{font-size:clamp(36px,12vw,65px);font-style:italic;
+          margin:0;color:#fff;line-height:.95;
+          text-shadow:0 0 22px #00cffc;text-align:center}
+          h1 span{color:#00eaff}
+          h2{margin:8px;color:#05e9ff}
+          .sub{letter-spacing:5px;color:#fa489c;font-size:13px}
+          .stats{color:#ffdb64;font-size:17px;padding:12px}
+          button{width:78%;max-width:350px;
+          min-height:52px;border:1px solid #34466f;
+          background:#172340;color:#fff;border-radius:14px;
+          font-size:17px;font-weight:bold;padding:10px}
+          button:active{transform:scale(.96);background:#304b78}
+          .go{background:linear-gradient(110deg,#00e6ff,#168aff);
+          border:0;color:#031326;font-size:21px;
+          box-shadow:0 0 24px #00cdff55}
+          .hide{display:none!important}
+          #hud{position:absolute;top:18px;left:4%;right:4%;
+          font-weight:bold;font-size:16px;
+          text-shadow:0 2px 5px black;pointer-events:none}
+          #pause{position:absolute;right:0;top:0;width:48px;
+          min-height:44px;pointer-events:auto}
+          #bar{height:8px;width:48%;background:#273454;
+          margin-top:9px;border-radius:10px;overflow:hidden}
+          #fuel{height:100%;background:#00eaff;width:100%}
+          #controls{position:absolute;bottom:22px;left:3%;right:3%;
+          display:flex;justify-content:space-between;gap:8px}
+          #controls button{flex:1;height:74px;font-size:24px;
+          background:#122346ce;border:1px solid #7bbcff80}
+          #controls #boost{font-size:15px;color:#00edff}
+          #controls #brake{font-size:14px;color:#ff7794}
+          #preview{font-size:65px;filter:drop-shadow(0 0 18px #00d9ff)}
+          small{color:#9daccc;text-align:center}
+          </style>
+          </head>
+          <body>
+
+          <canvas id="road"></canvas>
+
+          <div id="menu" class="panel">
+            <h1>STREET<br><span>RUSH</span></h1>
+            <div class="sub">НОЧНЫЕ ГОНКИ</div>
+            <div id="preview">🏎️</div>
+            <div class="stats" id="menuStats"></div>
+            <button class="go" onclick="start()">▶ ГОНКА</button>
+            <button onclick="garage()">ГАРАЖ И ПРОКАЧКА</button>
+            <button id="sound" onclick="toggleSound()">МУЗЫКА: ВКЛ</button>
+            <small>Версия 1.0 • Офлайн</small>
+          </div>
+
+          <div id="shop" class="panel hide">
+            <h2>ГАРАЖ</h2>
+            <div class="stats" id="cash"></div>
+            <button id="engine" onclick="buy(0)"></button>
+            <button id="nitro" onclick="buy(1)"></button>
+            <button id="armor" onclick="buy(2)"></button>
+            <button onclick="paint()">СМЕНИТЬ ЦВЕТ</button>
+            <div id="paintName"></div>
+            <small id="message"></small>
+            <button class="go" onclick="home()">НАЗАД</button>
+          </div>
+
+          <div id="hud" class="hide">
+            <div id="info"></div>
+            <div id="bar"><div id="fuel"></div></div>
+            <button id="pause" onclick="pauseGame()">Ⅱ</button>
+          </div>
+
+          <div id="controls" class="hide">
+            <button id="left">◀</button>
+            <button id="brake">ТОРМОЗ</button>
+            <button id="boost">НИТРО</button>
+            <button id="right">▶</button>
+          </div>
+
+          <div id="paused" class="panel hide">
+            <h2>ПАУЗА</h2>
+            <button class="go" onclick="resume()">ПРОДОЛЖИТЬ</button>
+            <button onclick="finish()">ЗАВЕРШИТЬ ЗАЕЗД</button>
+          </div>
+
+          <div id="over" class="panel hide">
+            <h2>ЗАЕЗД ОКОНЧЕН</h2>
+            <div class="stats" id="result"></div>
+            <button class="go" onclick="start()">ЕЩЁ РАЗ</button>
+            <button onclick="home()">ГЛАВНОЕ МЕНЮ</button>
+          </div>
+
+          <script>
+          const $=id=>document.getElementById(id);
+          const c=$('road'),g=c.getContext('2d');
+          let W,H,D;
+          function resize(){
+            W=innerWidth;H=innerHeight;
+            D=Math.min(devicePixelRatio||1,2);
+            c.width=W*D;c.height=H*D;
+            g.setTransform(D,0,0,D,0,0);
+          }
+          resize();onresize=resize;
+          let save={money:0,best:0,levels:[0,0,0],
+          color:0,sound:true};
+          try{
+            Object.assign(save,JSON.parse(localStorage.getItem('rush')||'{}'));
+          }catch(e){}
+          function store(){
+            try{localStorage.setItem('rush',JSON.stringify(save))}catch(e){}
+          }
+          const colors=['#00eaff','#ff286b','#ffce32',
+          '#81ff44','#ab69ff','#f3f6ff'];
+          const names=['Голубой','Красный','Золотой',
+          'Зелёный','Фиолетовый','Белый'];
+          let state='menu',lane=1,x=1,dist=0,speed=0,
+          earned=0,hp=3,fuel=100,offset=0,traffic=[],
+          timer=0,immune=0,boost=false,brake=false,
+          sparks=[],audio,beat=0,musicTime=0,flash=0;
+
+          function show(id,on){$(id).classList.toggle('hide',!on)}
+          function screen(id){
+            ['menu','shop','paused','over','hud','controls']
+            .forEach(k=>show(k,k===id));
+          }
+          function initAudio(){
+            try{
+              if(!audio)audio=new(window.AudioContext||window.webkitAudioContext)();
+              if(audio.state==='suspended')audio.resume();
+            }catch(e){}
+          }
+          function tone(hz,length,volume,type='sine'){
+            if(!audio||!save.sound)return;
+            let o=audio.createOscillator(),v=audio.createGain();
+            o.type=type;o.frequency.value=hz;
+            v.gain.value=volume;
+            v.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+length);
+            o.connect(v);v.connect(audio.destination);
+            o.start();o.stop(audio.currentTime+length);
+          }
+          function music(dt){
+            musicTime-=dt;
+            if(musicTime>0)return;
+            musicTime=.18;
+            let notes=[110,165,220,165,130.81,196,261.63,196,
+            98,146.83,196,293.66,110,165,220,329.63];
+            tone(notes[beat%16],.25,.035,'triangle');
+            if(beat%4===0)tone(65,.18,.07);
+            if(beat%8===4)tone(440,.08,.012,'square');
+            beat++;
+          }
+          function toggleSound(){
+            initAudio();save.sound=!save.sound;
+            store();home();tone(650,.15,.04);
+          }
+          function home(){
+            state='menu';screen('menu');
+            $('menuStats').textContent='🪙 '+save.money+'  •  🏆 '+save.best+' м';
+            $('sound').textContent='ЗВУК: '+(save.sound?'ВКЛ':'ВЫКЛ');
+          }
+          function garage(){
+            state='shop';screen('shop');
+            $('cash').textContent='🪙 '+save.money;
+            let titles=['ДВИГАТЕЛЬ','НИТРО','БРОНЯ'];
+            ['engine','nitro','armor'].forEach((id,i)=>{
+              let l=save.levels[i];
+              $(id).textContent=titles[i]+' '+l+'/5 — '+
+              (l>=5?'МАКС':price(i)+' 🪙');
+            });
+            $('paintName').textContent=names[save.color];
+            $('paintName').style.color=colors[save.color];
+            $('message').textContent='Каждое улучшение действует постоянно';
+          }
+          function price(i){return (i+1)*100*(save.levels[i]+1)}
+          function buy(i){
+            initAudio();
+            if(save.levels[i]>=5)return;
+            if(save.money<price(i)){
+              $('message').textContent='Не хватает монет';
+              return;
+            }
+            save.money-=price(i);save.levels[i]++;
+            tone(850,.2,.05);store();garage();
+          }
+          function paint(){
+            save.color=(save.color+1)%colors.length;store();garage();
+          }
+          function start(){
+            initAudio();state='race';screen('hud');show('controls',true);
+            lane=x=1;dist=earned=0;speed=100;hp=3+save.levels[2];
+            fuel=100;traffic=[];sparks=[];immune=0;
+            timer=.7;boost=brake=false;flash=0;
+            tone(440,.25,.06);
+          }
+          function pauseGame(){
+            if(state!=='race')return;
+            state='pause';boost=brake=false;screen('paused');store();
+          }
+          function resume(){
+            initAudio();state='race';screen('hud');show('controls',true);
+          }
+          function finish(){
+            if(state!=='race'&&state!=='pause')return;
+            state='over';screen('over');
+            save.best=Math.max(save.best,Math.floor(dist));
+            store();
+            $('result').innerHTML='Дистанция: '+Math.floor(dist)+
+            ' м<br><br>Заработано: '+earned+' 🪙<br><br>Рекорд: '+save.best+' м';
+            tone(90,.6,.08,'sawtooth');
+          }
+          function reward(n){
+            earned+=n;save.money+=n;
+            save.best=Math.max(save.best,Math.floor(dist));store();
+          }
+          function move(d){
+            if(state==='race')lane=Math.max(0,Math.min(2,lane+d));
+          }
+          $('left').onpointerdown=()=>move(-1);
+          $('right').onpointerdown=()=>move(1);
+          function hold(id,fn){
+            let b=$(id);
+            b.onpointerdown=e=>{
+              b.setPointerCapture(e.pointerId);fn(true);
+            };
+            b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>fn(false);
+          }
+          hold('boost',v=>boost=v);
+          hold('brake',v=>brake=v);
+          document.addEventListener('visibilitychange',()=>{
+            if(document.hidden)pauseGame();
+          });
+
+          function road(){
+            let L=W*.095,R=W*.905,lw=W*.27;
+            g.fillStyle='#080c1b';g.fillRect(0,0,W,H);
+            for(let i=-1;i<H/86+1;i++){
+              let y=i*86+offset%86;
+              for(let side of [0,1]){
+                let a=side?R+6:4;
+                g.fillStyle='#17203b';g.fillRect(a,y,W*.065,72);
+                g.fillStyle=side?'#fc349b':'#00efff';
+                g.fillRect(a+4,y+9,W*.04,4);
+                g.fillStyle='#596795';
+                g.fillRect(a+4,y+25,W*.04,3);
+                g.fillRect(a+4,y+39,W*.04,3);
+              }
+            }
+            g.fillStyle='#22283b';g.fillRect(L,0,R-L,H);
+            for(let j=0;j<3;j++){
+              g.fillStyle='#1e2436';g.fillRect(L+j*lw+lw*.18,0,lw*.64,H);
+            }
+            for(let j=1;j<3;j++){
+              g.fillStyle='#8b97b9';
+              for(let y=offset%78-78;y<H;y+=78)
+                g.fillRect(L+j*lw-1.5,y,3,42);
+            }
+            for(let side of [L,R]){
+              g.shadowBlur=12;
+              g.shadowColor=side===L?'#00dfff':'#ff278c';
+              g.fillStyle=g.shadowColor;
+              g.fillRect(side-2,0,4,H);
+              g.shadowBlur=0;
+            }
+          }
+          function cx(l){return W*(.23+.27*l)}
+          function car(px,py,col,player){
+            let w=Math.min(W*.155,H*.088),h=w*1.78;
+            g.save();g.translate(px,py);
+            g.fillStyle='#0007';g.fillRect(-w*.55,-h*.46,w*1.1,h);
+            g.fillStyle='#060810';
+            for(let s of [-1,1]){
+              g.fillRect(s*w*.43-w*.1,-h*.32,w*.2,h*.24);
+              g.fillRect(s*w*.43-w*.1,h*.16,w*.2,h*.24);
+            }
+            g.fillStyle=col;
+            g.beginPath();
+            g.moveTo(-w*.36,-h*.5);g.lineTo(w*.36,-h*.5);
+            g.lineTo(w*.48,-h*.31);g.lineTo(w*.48,h*.4);
+            g.lineTo(w*.35,h*.5);g.lineTo(-w*.35,h*.5);
+            g.lineTo(-w*.48,h*.4);g.lineTo(-w*.48,-h*.31);
+            g.closePath();g.fill();
+            g.fillStyle='#0c1c37';g.fillRect(-w*.35,-h*.27,w*.7,h*.51);
+            g.fillStyle='#426894';g.fillRect(-w*.3,-h*.23,w*.6,h*.105);
+            g.fillStyle=col;g.fillRect(-w*.31,-h*.08,w*.62,h*.2);
+            g.fillStyle='#ffffff55';g.fillRect(-w*.1,-h*.48,w*.2,h*.2);
+            g.fillStyle='#ffffff';
+            g.shadowColor='#a9ffff';g.shadowBlur=10;
+            for(let s of [-1,1])
+              g.fillRect(s*w*.28-w*.1,-h*.46,w*.2,h*.055);
+            g.shadowColor='#ff174f';g.fillStyle='#ff103e';
+            for(let s of [-1,1])
+              g.fillRect(s*w*.28-w*.1,h*.39,w*.2,h*.055);
+            if(player&&boost&&fuel>0&&!brake){
+              g.shadowColor='#00efff';g.fillStyle='#00efff';
+              for(let s of [-1,1])
+                g.fillRect(s*w*.22-4,h*.48,8,15+Math.random()*22);
+            }
+            g.restore();
+          }
+          function coin(px,py){
+            g.save();g.shadowColor='#ffbf00';g.shadowBlur=15;
+            g.fillStyle='#ffcd26';g.beginPath();
+            g.arc(px,py,14,0,Math.PI*2);g.fill();
+            g.fillStyle='#994900';g.textAlign='center';
+            g.font='bold 17px Arial';g.fillText('$',px,py+6);
+            g.restore();
+          }
+          function update(dt){
+            music(dt);
+            let turbo=boost&&fuel>0&&!brake;
+            let max=170+save.levels[0]*18+Math.min(80,dist/85);
+            let target=brake?75:turbo?max+95:max;
+            speed+=(target-speed)*Math.min(1,dt*2.6);
+            if(turbo)fuel=Math.max(0,fuel-dt*28/(1+save.levels[1]*.25));
+            else if(!boost)fuel=Math.min(100,fuel+dt*9);
+            x+=(lane-x)*Math.min(1,dt*13);
+            let before=Math.floor(dist/100);
+            dist+=speed/3.6*dt;
+            if(Math.floor(dist/100)>before)reward(10);
+            let dy=speed*H/390*dt;
+            offset+=dy;
+            timer-=dt;immune-=dt;flash-=dt;
+            if(timer<=0){
+              let l=Math.floor(Math.random()*3);
+              traffic.push({l,y:-80,coin:Math.random()<.28,
+              col:colors[1+Math.floor(Math.random()*5)]});
+              timer=Math.max(.52,1.15-dist/14000)+Math.random()*.25;
+            }
+            let py=H*.73;
+            let w=Math.min(W*.155,H*.088);
+            for(let o of traffic){
+              o.y+=dy*(o.coin?1:.83);
+              if(Math.abs(cx(o.l)-cx(x))<w*.83&&
+                 Math.abs(o.y-py)<w*(o.coin?.95:1.54)){
+                if(o.coin){
+                  reward(25);tone(950,.13,.045);o.dead=true;
+                }else if(immune<=0){
+                  hp--;immune=1.5;flash=.2;speed*=.5;o.dead=true;
+                  tone(65,.33,.11,'sawtooth');
+                  for(let i=0;i<24;i++)
+                    sparks.push({x:cx(x),y:py,
+                    dx:(Math.random()-.5)*420,dy:(Math.random()-.5)*460,t:.45});
+                  if(hp<=0){finish();return}
+                }
+              }
+              if(!o.dead&&o.y>H+100){
+                if(!o.coin)reward(5);
+                o.dead=true;
+              }
+            }
+            traffic=traffic.filter(o=>!o.dead);
+            sparks.forEach(p=>{p.x+=p.dx*dt;p.y+=p.dy*dt;p.t-=dt});
+            sparks=sparks.filter(p=>p.t>0);
+            $('info').innerHTML=Math.round(speed)+' КМ/Ч • '+Math.floor(dist)+
+            ' М<br>🪙 '+earned+'　❤️ '+hp;
+            $('fuel').style.width=fuel+'%';
+          }
+          let last=performance.now();
+          function frame(t){
+            let dt=Math.min(.05,(t-last)/1000);last=t;
+            if(state==='race')update(dt);
+            else if(state==='menu'||state==='shop')offset+=dt*80;
+            road();
+            if(state==='race'||state==='pause'||state==='over'){
+              traffic.forEach(o=>{
+                if(o.coin)coin(cx(o.l),o.y);
+                else car(cx(o.l),o.y,o.col,false);
+              });
+              if(immune<=0||Math.floor(immune*12)%2===0)
+                car(cx(x),H*.73,colors[save.color],true);
+              g.fillStyle='#ffad29';
+              sparks.forEach(p=>g.fillRect(p.x,p.y,4,7));
+              if(flash>0){
+                g.fillStyle='#ff174533';g.fillRect(0,0,W,H);
+              }
+            }else{
+              car(cx(0),H*.24,'#ff2766',false);
+              car(cx(2),H*.7,colors[save.color],false);
+            }
+            requestAnimationFrame(frame);
+          }
+          home();requestAnimationFrame(frame);
+          </script>
+          </body>
+          </html>
+          EOF
+
+      - name: Build APK
+        run: |
+          gradle :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk StreetRush.apk
+
+      - name: Upload StreetRush APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreetRush-Android
+          path: StreetRush.apk
+          if-no-files-found: error
